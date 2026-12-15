@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xMke5keAgYVCZKyNAiL59TA4GoIfwvOF63dgXu9yBuU='; style-src 'sha256-ln2aoZnBZ5OP+v3XtX1NChrGEeL/guy+Nd6yP7pXMf0='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="A fast, private calculator that runs entirely in your browser.">
+<meta name="theme-color" content="#1f2a37">
+<title>Calculator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f2a37'/%3E%3Crect x='10' y='10' width='44' height='16' rx='4' fill='%23cfe3d4'/%3E%3Ccircle cx='20' cy='38' r='5' fill='%23f4f5f7'/%3E%3Ccircle cx='32' cy='38' r='5' fill='%23f4f5f7'/%3E%3Ccircle cx='44' cy='38' r='5' fill='%23ffb703'/%3E%3Ccircle cx='20' cy='50' r='5' fill='%23f4f5f7'/%3E%3Ccircle cx='32' cy='50' r='5' fill='%23f4f5f7'/%3E%3Ccircle cx='44' cy='50' r='5' fill='%23e4572e'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #e9ecef; --body: #1f2a37; --screen: #cfe3d4; --screen-ink: #17261c;
+    --key: #f4f5f7; --key-ink: #1f2a37; --op: #ffb703; --op-ink: #3a2a00;
+    --fn: #c5ccd6; --eq: #c8401a; --eq-ink: #fff; --panel: #2c3745; --panel-ink: #e8ecf1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161c; --body: #252d38; --screen: #b7cfbd; --key: #3a4452; --key-ink: #f1f3f6; --fn: #566174; --fn-ink: #fff; --panel: #1b222b; }
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: var(--bg); font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; padding: 16px; }
+  .calc { width: 100%; max-width: 340px; background: var(--body); border-radius: 22px; padding: 18px; box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+  .screen { background: var(--screen); color: var(--screen-ink); border-radius: 12px; padding: 10px 14px 12px; text-align: right; min-height: 104px; display: flex; flex-direction: column; justify-content: flex-end; margin-bottom: 14px; overflow: hidden; }
+  .tools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .tools button { height: 30px; width: auto; padding: 0 10px; font-size: 13px; border-radius: 8px; box-shadow: none; background: rgba(0,0,0,.12); color: inherit; }
+  .history-line { font-size: 14px; opacity: .7; min-height: 20px; word-break: break-all; }
+  .display { font-size: 40px; font-weight: 600; line-height: 1.15; word-break: break-all; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .keys button { font: inherit; font-size: 22px; height: 58px; border: 0; border-radius: 12px; background: var(--key); color: var(--key-ink); cursor: pointer; box-shadow: 0 3px 0 rgba(0,0,0,.25); transition: transform .06s, box-shadow .06s; }
+  .keys button:active { transform: translateY(3px); box-shadow: none; }
+  button:focus-visible { outline: 3px solid #5aa9ff; outline-offset: 2px; }
+  .keys .fn { background: var(--fn); color: var(--fn-ink, var(--key-ink)); }
+  .keys .op { background: var(--op); color: var(--op-ink); font-weight: 700; }
+  .keys .eq { background: var(--eq); color: var(--eq-ink); font-weight: 700; }
+  .keys .zero { grid-column: span 1; }
+  .panel { background: var(--panel); color: var(--panel-ink); border-radius: 12px; padding: 12px; margin-top: 14px; }
+  .panel[hidden] { display: none; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
+  .panel ul { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow-y: auto; }
+  .panel li button { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 6px 4px; cursor: pointer; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .panel li button:hover { background: rgba(255,255,255,.08); }
+  .panel li b { float: right; }
+  .panel .empty { font-size: 13px; opacity: .7; }
+  .panel h2 button { all: unset; cursor: pointer; font-size: 13px; text-decoration: underline; }
+  .status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .toast { font-size: 12px; opacity: .8; min-height: 16px; }
+  @media (prefers-reduced-motion: reduce) { .keys button { transition: none; } }
+</style>
+</head>
+<body>
+  <main class="calc" aria-label="Calculator">
+    <div class="screen">
+      <div class="tools">
+        <button type="button" id="copyBtn" aria-label="Copy result">Copy</button>
+        <button type="button" id="histBtn" aria-expanded="false" aria-controls="panel">History</button>
+      </div>
+      <div class="history-line" id="line"></div>
+      <div class="display" id="display" role="status" aria-live="polite">0</div>
+    </div>
+    <div class="keys" id="keys">
+      <button type="button" class="fn" data-k="AC" aria-label="All clear">AC</button>
+      <button type="button" class="fn" data-k="BACK" aria-label="Backspace">⌫</button>
+      <button type="button" class="fn" data-k="%" aria-label="Percent">%</button>
+      <button type="button" class="op" data-k="÷" aria-label="Divide">÷</button>
+      <button type="button" data-k="7">7</button>
+      <button type="button" data-k="8">8</button>
+      <button type="button" data-k="9">9</button>
+      <button type="button" class="op" data-k="×" aria-label="Multiply">×</button>
+      <button type="button" data-k="4">4</button>
+      <button type="button" data-k="5">5</button>
+      <button type="button" data-k="6">6</button>
+      <button type="button" class="op" data-k="−" aria-label="Subtract">−</button>
+      <button type="button" data-k="1">1</button>
+      <button type="button" data-k="2">2</button>
+      <button type="button" data-k="3">3</button>
+      <button type="button" class="op" data-k="+" aria-label="Add">+</button>
+      <button type="button" class="fn" data-k="SIGN" aria-label="Toggle positive or negative">±</button>
+      <button type="button" class="zero" data-k="0">0</button>
+      <button type="button" data-k="." aria-label="Decimal point">.</button>
+      <button type="button" class="eq" data-k="=" aria-label="Equals">=</button>
+    </div>
+    <section class="panel" id="panel" hidden aria-label="Calculation history">
+      <h2>Recent calculations <button type="button" id="clearHist">Clear</button></h2>
+      <ul id="histList"></ul>
+    </section>
+    <div class="toast" id="toast" aria-live="polite"></div>
+    <noscript>This calculator needs JavaScript enabled.</noscript>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+  var MAX_DIGITS = 15, MAX_HISTORY = 10, ERR = 'Cannot divide by 0';
+  var displayEl = document.getElementById('display');
+  var lineEl = document.getElementById('line');
+  var toastEl = document.getElementById('toast');
+  var histList = document.getElementById('histList');
+  var panel = document.getElementById('panel');
+  var histBtn = document.getElementById('histBtn');
+
+  var s = { cur: '0', prev: null, op: null, overwrite: false, error: false };
+  var history = [];
+
+  function compute(a, b, op) {
+    if (op === '+') return a + b;
+    if (op === '−') return a - b;
+    if (op === '×') return a * b;
+    if (op === '÷') return b === 0 ? NaN : a / b;
+    return b;
+  }
+  function fmt(n) { return isFinite(n) ? String(parseFloat(n.toPrecision(12))) : null; }
+
+  function pretty(str) {
+    if (s.error || !/^-?\d+\.?\d*$/.test(str)) return str;
+    var neg = str[0] === '-', body = neg ? str.slice(1) : str;
+    var parts = body.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + parts.join('.');
+  }
+
+  function render() {
+    var t = pretty(s.cur);
+    displayEl.textContent = t;
+    displayEl.style.fontSize = t.length > 14 ? '24px' : t.length > 11 ? '30px' : t.length > 8 ? '34px' : '40px';
+  }
+  function setLine(t) { lineEl.textContent = t; }
+  function showLine() { setLine(s.op ? pretty(s.prev) + ' ' + s.op : ''); }
+
+  function fail() { s = { cur: ERR, prev: null, op: null, overwrite: true, error: true }; setLine(''); }
+  function recover() { if (s.error) { s = { cur: '0', prev: null, op: null, overwrite: false, error: false }; } }
+
+  function digit(d) {
+    recover();
+    if (s.overwrite) { s.cur = d; s.overwrite = false; }
+    else if (s.cur === '0') s.cur = d;
+    else if (s.cur === '-0') s.cur = '-' + d;
+    else if (s.cur.replace(/[-.]/g, '').length < MAX_DIGITS) s.cur += d;
+  }
+  function dot() {
+    recover();
+    if (s.overwrite) { s.cur = '0'; s.overwrite = false; }
+    if (s.cur.indexOf('.') === -1) s.cur += '.';
+  }
+  function operator(o) {
+    if (s.error) return;
+    if (s.op && !s.overwrite) {
+      var r = compute(Number(s.prev), Number(s.cur), s.op);
+      var f = fmt(r);
+      if (f === null) { fail(); return; }
+      s.prev = f; s.cur = f;
+    } else if (!s.op) { s.prev = s.cur; }
+    s.op = o; s.overwrite = true;
+  }
+  function equals() {
+    if (s.error || !s.op) return;
+    var expr = pretty(s.prev) + ' ' + s.op + ' ' + pretty(s.cur);
+    var f = fmt(compute(Number(s.prev), Number(s.cur), s.op));
+    if (f === null) { fail(); return; }
+    history.unshift({ expr: expr, result: f });
+    if (history.length > MAX_HISTORY) history.pop();
+    s = { cur: f, prev: null, op: null, overwrite: true, error: false };
+    renderHistory();
+    setLine(expr + ' =');
+  }
+  function back() {
+    if (s.error) { recover(); return; }
+    if (s.overwrite) { s.cur = '0'; s.overwrite = false; return; }
+    s.cur = s.cur.length > 1 ? s.cur.slice(0, -1) : '0';
+    if (s.cur === '-') s.cur = '0';
+  }
+  function sign() {
+    if (s.error) return;
+    if (s.cur === '0') return;
+    s.cur = s.cur[0] === '-' ? s.cur.slice(1) : '-' + s.cur;
+  }
+  function percent() {
+    if (s.error) return;
+    var f = fmt(Number(s.cur) / 100);
+    if (f !== null) { s.cur = f; s.overwrite = true; }
+  }
+
+  function press(k) {
+    if (k >= '0' && k <= '9' && k.length === 1) { digit(k); render(); showLine(); return; }
+    switch (k) {
+      case '.': dot(); break;
+      case '+': case '−': case '×': case '÷': operator(k); break;
+      case '=': equals(); render(); return;
+      case 'AC': s = { cur: '0', prev: null, op: null, overwrite: false, error: false }; break;
+      case 'BACK': back(); break;
+      case 'SIGN': sign(); break;
+      case '%': percent(); break;
+    }
+    render();
+    if (k !== 'AC') showLine(); else setLine('');
+  }
+
+  function renderHistory() {
+    histList.textContent = '';
+    if (!history.length) {
+      var li0 = document.createElement('li');
+      li0.className = 'empty';
+      li0.textContent = 'No calculations yet.';
+      histList.appendChild(li0);
+      return;
+    }
+    history.forEach(function (h) {
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.title = 'Use this result';
+      b.appendChild(document.createTextNode(h.expr + ' '));
+      var strong = document.createElement('b');
+      strong.textContent = pretty(h.result);
+      b.appendChild(strong);
+      b.addEventListener('click', function () {
+        s = { cur: h.result, prev: null, op: null, overwrite: true, error: false };
+        setLine(''); render();
+      });
+      li.appendChild(b);
+      histList.appendChild(li);
+    });
+  }
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    setTimeout(function () { toastEl.textContent = ''; }, 1800);
+  }
+
+  document.getElementById('keys').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-k]');
+    if (b) press(b.getAttribute('data-k'));
+  });
+
+  histBtn.addEventListener('click', function () {
+    var open = panel.hidden;
+    panel.hidden = !open;
+    histBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.getElementById('clearHist').addEventListener('click', function () { history = []; renderHistory(); });
+
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    if (s.error) return;
+    var text = s.cur;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('Copied ' + pretty(text)); },
+        function () { toast('Copy not allowed in this browser'); });
+    } else { toast('Copy not supported in this browser'); }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key, m = null;
+    if (/^[0-9]$/.test(k) || k === '.') m = k;
+    else if (k === '+') m = '+';
+    else if (k === '-') m = '−';
+    else if (k === '*' || k === 'x' || k === 'X') m = '×';
+    else if (k === '/') m = '÷';
+    else if (k === 'Enter' || k === '=') m = '=';
+    else if (k === 'Backspace') m = 'BACK';
+    else if (k === 'Escape' || k === 'Delete') m = 'AC';
+    else if (k === '%') m = '%';
+    if (m === null) return;
+    e.preventDefault();
+    press(m);
+  });
+
+  renderHistory();
+  render();
+})();
+</script>
+</body>
+</html>
